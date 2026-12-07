@@ -1,0 +1,47 @@
+# pixsplit validation
+
+Validates the pixsplit `dev` stack (https://gitlab.cern.ch/astefl/pixsplit) on the
+clusters of the 2026-12-02 ITk pixel NN study. Note:
+`atlas/tsi/notebook/2026-12-07_pixsplit-stack-validation.md` in the notes repo.
+
+Runs on `acts-dev-rd-et` in `~/work/pixsplit-validation/`: `pixsplit/` (the repo),
+`.venv` (uv, Python 3.11, the pinned versions, torch 2.0.1 CPU), `data/`, `runs/`.
+Run Python with `-P` and `PYTHONPATH=$PWD/pixsplit`, since the repo checkout is
+called `pixsplit` too.
+
+| Script | Does |
+| --- | --- |
+| `convert.py` | study rows (`prep2/zp_*.npz`) → pixsplit h5, same selection, labels and split; `eval_*` fields for the evaluation |
+| `convert_extra.py` | multi-particle clusters for the number network; global eta per cluster from the dump's module geometry |
+| `clean_subset.py` | clean single-particle clusters only (analogue fit) |
+| `run.yaml`, `train.sh` | CPU overlay; detached, niced training on about 8 cores |
+| `validate.py` | positions per method (digital, centroid, analogue Athena / pixsplit, pos1 pixsplit / deployed), residuals and pulls per error model and region |
+| `evaluate_number.py` | number network AUC and split fractions per region |
+| `dump_constants.py` | Athena's analogue constants (COOL) and hash → (bec, layer) |
+| `plot.py` | residual, pull, core-width and pull-width plots (SVG with real text, `currentColor` ink; PDF) |
+| `rings.py` | module ring (\|bec\|, layer, \|eta_module\|) of every cluster, z/r extent per ring |
+| `report_data.py` | per-ring histograms (residuals, pulls, pull², number scores) for the note's detector explorer |
+| `report.js`, `report.py` | the explorer; `report.py` injects it and the data into the note HTML |
+| `evaluate.py` | first, simpler evaluation (superseded by `validate.py`) |
+
+```bash
+python convert.py ~/source/acts/acts-athena-ci/run/nn-delta/prep2 data
+python convert_extra.py ~/source/acts/acts-athena-ci/run/nn-delta/prep2 ~/source/acts/acts-athena-ci/run/nn-delta/sim data
+python clean_subset.py data/train data/train_clean
+C=pixsplit/pixsplit/configs/itk
+./train.sh pos1 -c $C/1pos.yaml -c $C/v2/recipe.yaml -c $C/v2/pathlen.yaml --data.num_train=1000000
+./train.sh analogue -c $C/baselines/analogue.yaml --data.train_dir=data/train_clean --data.num_train=1000000
+./train.sh number -c $C/number.yaml -c $C/v2/recipe.yaml -c $C/v2/pathlen.yaml -c $C/v2/pathlen_number.yaml \
+  --data.train_dir=data/num_train --data.val_dir=data/num_test --data.num_train=400000 \
+  --data.cluster_multiplicity_subsample_frac="{1: 0.1, 2: 1.0, 3: 1.0}"
+PYTHONPATH=$PWD/pixsplit python -P -m pixsplit.export.onnx --ckpt_path <ckpt>
+PYTHONPATH=$PWD/pixsplit python -P validate.py data <prep2> --pos1 <model_athena.onnx> --analogue <ckpt> --out validation
+python evaluate_number.py data --number <model_athena.onnx> --out number.json --scores number_scores.npz
+python plot.py validation
+python rings.py ~/source/acts/acts-athena-ci/run/nn-delta/sim data
+python report_data.py data validation number_scores.npz report_data.json
+python report.py <note>.html report_data.json   # locally
+```
+
+`data/num_{train,test}` are symlinks to `train`/`test` and `multi/{train,test}`.
+`dump_constants.py` needs `asetup Athena,main,latest,gcc15`.

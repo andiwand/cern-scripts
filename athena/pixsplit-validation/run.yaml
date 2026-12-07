@@ -1,0 +1,23 @@
+# Overlay for the validation runs on acts-dev-rd-et (CPU, converted Z' rows, no Comet).
+data:
+  train_dir: data/train
+  val_dir: data/test        # monitoring only; the last epoch is evaluated, no checkpoint selection
+  test_dir: data/test
+  holdout_modulo: null      # split by event in convert.py
+  num_train: 3800000
+  num_val: 20000
+  num_workers: 16
+  preload: true
+
+trainer:
+  accelerator: cpu
+  logger: false
+  enable_progress_bar: false
+  val_check_interval: null
+  check_val_every_n_epoch: 1
+  callbacks:
+    - class_path: pixsplit.callbacks.checkpoint.Checkpoint
+      init_args:
+        monitor: val_loss
+        filename: "{epoch}"
+        save_top_k: -1
