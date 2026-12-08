@@ -1,0 +1,4 @@
+model:
+  model:
+    init_args:
+      loss: laplace

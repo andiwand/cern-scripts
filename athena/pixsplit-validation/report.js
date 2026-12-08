@@ -127,7 +127,7 @@
 
   // ---- map ----
   const map = document.getElementById("rp-map");
-  const W = 960, H = 360, ml = 50, mr = 12, mt = 10, mb = 34, ZMAX = 3000, RMAX = 340;
+  const W = 960, H = 360, ml = 50, mr = 22, mt = 10, mb = 34, ZMAX = 3000, RMAX = 340;
   const sx = (z) => ml + (z / ZMAX) * (W - ml - mr), sy = (r) => H - mb - (r / RMAX) * (H - mt - mb);
   const iz = (x) => ((x - ml) / (W - ml - mr)) * ZMAX, ir = (y) => ((H - mb - y) / (H - mt - mb)) * RMAX;
   map.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -258,7 +258,7 @@
     svg.innerHTML = "";
     const [lo, hi, n] = kind === "res" ? D.res_bins : D.pull_bins, w = (hi - lo) / n;
     const src = kind === "res" ? agg.res : agg.pull, nb = kind === "res" ? nres : npull;
-    const VW = 460, VH = 230, l = 44, r = 8, t = 8, b = 34;
+    const VW = 400, VH = 215, l = 52, r = 8, t = 8, b = 34;
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     const curves = [...shown].map((m) => {
       const h = slice(src, nb, m * 2 + k), N = sum(h);
