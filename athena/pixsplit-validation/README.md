@@ -24,6 +24,7 @@ called `pixsplit` too.
 | `report.js`, `report.py` | the explorer; `report.py` injects it and the data into the note HTML |
 | `evaluate.py` | first, simpler evaluation (superseded by `validate.py`) |
 | `loss_huber.yaml`, `loss_laplace.yaml` | overlays: `AnalogueCalibration` loss |
+| `loss_curves.py`, `plot_curves.py` | training curves from the saved checkpoints (no logger ran): loss on a training subset and the validation set per epoch |
 | `make_bundle.py` | selected models → `bundle/itk-pixel-nn-pixsplit-<date>/` (ONNX, ckpt, configs, analogue constant tables, `models.json`) |
 
 ```bash
@@ -35,8 +36,7 @@ C=pixsplit/pixsplit/configs/itk
 ./train.sh pos1_full -c $C/1pos.yaml -c $C/v2/recipe.yaml -c $C/v2/pathlen.yaml --data.num_train=3800000
 ./train.sh analogue_huber -c $C/baselines/analogue.yaml -c loss_huber.yaml --data.train_dir=data/train_clean --data.num_train=3700000
 ./train.sh number_full -c $C/number.yaml -c $C/v2/recipe.yaml -c $C/v2/pathlen.yaml -c $C/v2/pathlen_number.yaml \
-  --data.train_dir=data/num_train --data.val_dir=data/num_test --data.num_train=3921370 \
-  --data.cluster_multiplicity_subsample_frac="{1: 0.1, 2: 1.0, 3: 1.0}"
+  --data.train_dir=data/num_train --data.val_dir=data/num_test --data.num_train=3921370   # all clusters, no singles subsampling
 ./train.sh pos2 -c $C/2pos.yaml -c $C/v2/recipe.yaml -c $C/v2/pathlen.yaml --data.train_dir=data/multi/train \
   --data.val_dir=data/multi/test --data.test_dir=data/multi/test --data.num_train=24000 --data.num_val=5500
 # pos3 likewise: 3pos.yaml, --data.num_train=7000 --data.num_val=1700
@@ -48,6 +48,8 @@ python plot.py validation
 python rings.py ~/source/acts/acts-athena-ci/run/nn-delta/sim data
 python report_data.py data validation number_scores.npz report_data.json
 python report.py <note>.html report_data.json   # locally
+PYTHONPATH=$PWD/pixsplit python -P loss_curves.py curves/pos2.json 24000 pos2   # per run; pos1: ... 100000 pos1_full pos1_full_r
+python plot_curves.py curves <note companion folder>
 PYTHONPATH=$PWD/pixsplit python -P make_bundle.py bundle/itk-pixel-nn-pixsplit-<date>   # run/epoch choice inside
 ```
 
