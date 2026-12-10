@@ -15,7 +15,7 @@ import sys
 HEX = {"s1": "#257de0", "s2": "#f47230", "s3": "#00b894", "s4": "#f2a600", "s5": "#ee7fac", "s6": "#008a17",
        "s7": "#6a4ce2", "ink": "#191919", "muted": "#666666", "grid": "#e6e6e6"}
 STYLE = {  # variant -> (colour slot, marker, label); colour follows the variant in every figure
-    "legacy": ("s1", "square", "Legacy"),
+    "legacy_full": ("s1", "square", "Legacy"),
     "tcs": ("s2", "circle", "ACTS"),
     "tcs_nostrip": ("s3", "triangle", "ACTS, pixel seeds only"),
     "acts": ("s4", "diamond", "ACTS, no cluster splitting"),
@@ -91,19 +91,19 @@ def figure(jb, sel, lines, ylo, yhi, ylabel, note, inline):
 
 
 FIGS = {
-    "core": ("core", [("legacy", "track", False, True, None), ("tcs", "track", False, True, None),
+    "core": ("core", [("legacy_full", "track", False, True, None), ("tcs", "track", False, True, None),
                       ("tcs_nostrip", "track", False, True, None)], "track efficiency",
              "pT > 10 GeV, r_prod < 300 mm, ΔR(jet, particle) < 0.02, jet |η| < 1.2"),
-    "jet": ("jet", [("legacy", "track", False, True, None), ("tcs", "track", False, True, None),
+    "jet": ("jet", [("legacy_full", "track", False, True, None), ("tcs", "track", False, True, None),
                     ("tcs_nostrip", "track", False, True, None)], "track efficiency",
             "pT > 10 GeV, r_prod < 300 mm, ΔR(jet, particle) < 0.4, jet |η| < 1.2"),
     "splitting": ("core", [("acts", "track", False, True, None), ("tcs", "track", False, True, "ACTS, truth cluster splitting"),
-                           ("legacy", "track", False, True, None)], "track efficiency",
+                           ("legacy_full", "track", False, True, None)], "track efficiency",
                   "pT > 10 GeV, r_prod < 300 mm, ΔR(jet, particle) < 0.02, jet |η| < 1.2"),
-    "seeds": ("core", [("tcs", "seed_any", True, False, "seed, pixel or strip"), ("tcs_nostrip", "seed_pix", True, False, "pixel seed"),
-                       ("tcs", "track", False, True, "ACTS track"), ("legacy", "track", False, True, "Legacy track")], "efficiency",
+    "seeds": ("core", [("tcs", "seed_any", True, False, "ACTS seed, pixel or strip"), ("tcs_nostrip", "seed_pix", True, False, "ACTS pixel seed"),
+                       ("tcs", "track", False, True, "ACTS track"), ("legacy_full", "track", False, True, "Legacy track")], "efficiency",
               "pT > 10 GeV, r_prod < 300 mm, ΔR(jet, particle) < 0.02, jet |η| < 1.2"),
-    "ckf": ("core", [("tcs", "track", False, True, None), ("tcs_b2", "track", False, True, None),
+    "ckf": ("core", [("legacy_full", "track", False, True, None), ("tcs", "track", False, True, None), ("tcs_b2", "track", False, True, None),
                      ("tcs_sh", "track", False, True, None), ("tcs_b2_sh", "track", False, True, None)], "track efficiency",
             "pT > 10 GeV, r_prod < 300 mm, ΔR(jet, particle) < 0.02, jet |η| < 1.2"),
 }
