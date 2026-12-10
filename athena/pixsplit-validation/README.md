@@ -22,6 +22,7 @@ called `pixsplit` too.
 | `rings.py` | module ring (\|bec\|, layer, \|eta_module\|) of every cluster, z/r extent per ring |
 | `report_data.py` | per-ring histograms (residuals, pulls, pull², number scores) for the note's detector explorer |
 | `report.js`, `report.py` | the explorer; `report.py` injects it and the data into the note HTML |
+| `count_classes.py` | Z′ cluster population: 1 / 2 / 3+ particles, δ, no truth; all and on track (leading particle primary, pT > 1 GeV, \|η\| < 4) |
 | `evaluate.py` | first, simpler evaluation (superseded by `validate.py`) |
 | `loss_huber.yaml`, `loss_laplace.yaml` | overlays: `AnalogueCalibration` loss |
 | `loss_curves.py`, `plot_curves.py` | training curves from the saved checkpoints (no logger ran): loss on a training subset and the validation set per epoch |
