@@ -20,6 +20,11 @@ finding, truth cluster splitting, CKF branching, shared hits, strip seeding. Not
 | `variants.py <run>` | core efficiency per variant by production radius |
 | `lost.py <run>` | seeded core particles: found, linked with prob <= 0.5, no linked track |
 | `rec.py <run>` | particles recovered by loose selection: which default cut their tracks fail |
+| `uidmap.py <dir>` | (event, truth index, uid) of the particle selection, to join the observer dump |
+| `ckfdiag.py <obs dir> <legacy dir>` | from the observer dump: fate of each core particle's best matched seed, the particle's pixel clusters vs CKF state, gap by cause (`gap.json`) |
+| `seedpurity.py`, `pixelpickup.py` | seed purity and space-point composition; pixel-cluster pickup by seed purity |
+| `gapfig.py gap.json <out>` | SVG of the gap by cause |
+| `observer/` | `TruthTrackObserverTool` (ITrackObserverTool with truth) and the Athena patch that includes it and observes the second CKF pass; variant `tcs_obs` |
 | `flavour.py <run>` | core efficiency by origin (b, c, prompt) and by Z′ decay, legacy vs ACTS |
 | `page.py` | note HTML from the markdown sections, figures and tables |
 

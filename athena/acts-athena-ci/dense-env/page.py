@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Note page: markdown (headings, paragraphs, one-level bullets, tables, images, bold, code, links) -> standalone
+"""Note page: markdown (headings to ###, paragraphs, one-level bullets, tables, images, bold, code, links) -> standalone
 HTML with the figures inlined from inline.json (figures.py), light / dark via CSS variables.
 
-usage: page.py note.md inline.json out.html
+usage: page.py note.md inline.json out.html [search description]
 """
 
 import html
@@ -20,7 +20,7 @@ CSS = """:root{color-scheme:light dark;--bg:#fff;--fg:#23333d;--muted:#57656d;--
 *{box-sizing:border-box;min-width:0}
 body{font:16px/1.55 system-ui,sans-serif;margin:0;color:var(--fg);background:var(--bg);overflow-wrap:anywhere}
 main{max-width:860px;margin:32px auto;padding:0 24px}
-h1{font-size:30px;line-height:1.2;text-wrap:pretty}h2{margin-top:36px;text-wrap:pretty}p{margin:16px 0}li{margin:6px 0}
+h1{font-size:30px;line-height:1.2;text-wrap:pretty}h2{margin-top:36px;text-wrap:pretty}h3{margin-top:26px;text-wrap:pretty}p{margin:16px 0}li{margin:6px 0}
 table{border-collapse:collapse;width:100%;font-size:14.5px}th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
 th{background:var(--head)}th,td{overflow-wrap:normal;word-break:normal}th{white-space:nowrap}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .scroll{overflow-x:auto;margin:12px 0 18px}
@@ -57,6 +57,7 @@ SEARCH = ("Study note on charged-particle track reconstruction inside dense high
 
 def main():
     md, figs, out = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3]
+    search = html.escape(sys.argv[4]) if len(sys.argv) > 4 else SEARCH
     lines = open(md).read().split("\n")
     o, title, i = [], "", 0
     while i < len(lines):
@@ -64,6 +65,9 @@ def main():
         if ln.startswith("# "):
             title = ln[2:]
             o.append(f"<h1>{inline(title)}</h1>")
+        elif ln.startswith("### "):
+            h = ln[4:]
+            o.append(f'<h3 id="{re.sub(r"[^a-z0-9]+", "-", h.lower()).strip("-")}">{inline(h)}</h3>')
         elif ln.startswith("## "):
             h = ln[3:]
             o.append(f'<h2 id="{re.sub(r"[^a-z0-9]+", "-", h.lower()).strip("-")}">{inline(h)}</h2>')
@@ -89,7 +93,7 @@ def main():
             o.append(f"<p>{inline(ln)}</p>")
         i += 1
     page = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f"<title>{html.escape(title)}</title><meta name=\"claude:search\" content=\"{SEARCH}\"><style>{CSS}</style></head><body><main>\n" + "\n".join(o) + "\n</main></body></html>\n")
+            f"<title>{html.escape(title)}</title><meta name=\"claude:search\" content=\"{search}\"><style>{CSS}</style></head><body><main>\n" + "\n".join(o) + "\n</main></body></html>\n")
     open(out, "w").write(page)
 
 

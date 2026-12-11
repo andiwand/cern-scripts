@@ -28,6 +28,9 @@ variant() { PRE="pass"; POST=; case $1 in
   tcs_outl_sh) PRE="$SEEDS;$TCS;flags.Tracking.ITkActsPass.maxOutliers=[3]"; POST="$(ckf MaximumSharedHits=10)";;
   tcs_ncl_sh) PRE="$SEEDS;$TCS;flags.Tracking.ITkActsPass.minClusters=[7]"; POST="$(ckf MaximumSharedHits=10)";;
   tcs_px0_sh) PRE="$SEEDS;$TCS;flags.Tracking.ITkActsPass.minPixel=[0]"; POST="$(ckf MaximumSharedHits=10)";;
+  tcs_obs) PRE="$SEEDS;$TCS"; POST="from AthenaConfiguration.ComponentFactory import CompFactory;cfg.getEventAlgo('ActsTrackFindingAlg').TrackObserverTool=CompFactory.ActsTrk.TruthTrackObserverTool(FileName='ckftruth.txt')";;
+  tcs_infl100) PRE="$SEEDS;$TCS"; POST="$(ckf inflateCovarianceTwoWay=True);$(ckf twoWayinflateCovarianceFactor=100.);$(ckf twoWaySmoothing=False)";;
+  tcs_infl10) PRE="$SEEDS;$TCS"; POST="$(ckf inflateCovarianceTwoWay=True);$(ckf twoWayinflateCovarianceFactor=10.);$(ckf twoWaySmoothing=False)";;
   tcs_b2) PRE="$SEEDS;$TCS"; POST="$(ckf numMeasurementsCutOff=[2])";;
   tcs_b3) PRE="$SEEDS;$TCS"; POST="$(ckf numMeasurementsCutOff=[3])";;
   tcs_sh) PRE="$SEEDS;$TCS"; POST="$(ckf MaximumSharedHits=10)";;

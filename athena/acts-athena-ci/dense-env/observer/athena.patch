@@ -1,0 +1,51 @@
+diff --git a/Tracking/Acts/ActsTrackReconstruction/src/TrackFindingAlg.cxx b/Tracking/Acts/ActsTrackReconstruction/src/TrackFindingAlg.cxx
+index f9f00b362fb..4d14095a148 100644
+--- a/Tracking/Acts/ActsTrackReconstruction/src/TrackFindingAlg.cxx
++++ b/Tracking/Acts/ActsTrackReconstruction/src/TrackFindingAlg.cxx
+@@ -603,8 +603,17 @@ namespace ActsTrk
+         stopBranch(track, trackState, trackSelectorCfg, detContext.geometry, typeIndex, event_stat[category_i]);
+       return result == BranchStopperResult::StopAndDrop ? BranchStopperResult::StopAndKeep : result;
+     };
++    // dense-env debug: observe the second pass without changing it (status 1024 = second pass)
++    auto observeSecondBranchProxy = [&](const detail::RecoTrackContainer::TrackProxy &track,
++                                        const detail::RecoTrackContainer::TrackStateProxy &trackState) -> BranchStopperResult {
++      m_trackObserverTool->newTrackState(detContext.geometry, track.container(), track, trackState, 1024u,
++                                         ITrackObserverTool::kUseFilteredParameters);
++      return BranchStopperResult::Continue;
++    };
+     if (m_doSecondPassBranchStopper) {
+       secondOptions.extensions.branchStopper.connect(stopSecondBranchProxy);
++    } else if (m_trackObserverTool.isEnabled()) {
++      secondOptions.extensions.branchStopper.connect(observeSecondBranchProxy);
+     }
+ 
+     if (m_doBremRecovery){
+diff --git a/Tracking/Acts/ActsTrackReconstruction/src/TrackStatePrinterTool.cxx b/Tracking/Acts/ActsTrackReconstruction/src/TrackStatePrinterTool.cxx
+index 6a5ebcf2812..b87383ca404 100644
+--- a/Tracking/Acts/ActsTrackReconstruction/src/TrackStatePrinterTool.cxx
++++ b/Tracking/Acts/ActsTrackReconstruction/src/TrackStatePrinterTool.cxx
+@@ -590,3 +590,4 @@ namespace ActsTrk
+   }
+ 
+ } // namespace ActsTrk
++#include "src/TruthTrackObserverTool.icc"  // dense-env debug
+diff --git a/Tracking/Acts/ActsTrackReconstruction/src/components/ActsTrackReconstruction_entries.cxx b/Tracking/Acts/ActsTrackReconstruction/src/components/ActsTrackReconstruction_entries.cxx
+index 0d1687282d8..941c35891f4 100644
+--- a/Tracking/Acts/ActsTrackReconstruction/src/components/ActsTrackReconstruction_entries.cxx
++++ b/Tracking/Acts/ActsTrackReconstruction/src/components/ActsTrackReconstruction_entries.cxx
+@@ -19,6 +19,7 @@
+ #include "src/ITkTruthClusterSplittingTool.h"
+ #include "src/ITkStripCalibrationTool.h"
+ #include "src/TrackStatePrinterTool.h"
++#include "src/TruthTrackObserverTool.h"
+ #include "src/KalmanFitterTool.h"
+ #include "src/GaussianSumFitterTool.h"
+ #include "src/GlobalChiSquareFitterTool.h"
+@@ -44,6 +45,7 @@ DECLARE_COMPONENT( ActsTrk::ITkNNClusterCalibratorTool )
+ DECLARE_COMPONENT( ActsTrk::ITkTruthClusterSplittingTool )
+ DECLARE_COMPONENT( ActsTrk::ITkStripCalibrationTool )
+ DECLARE_COMPONENT( ActsTrk::TrackStatePrinterTool )
++DECLARE_COMPONENT( ActsTrk::TruthTrackObserverTool )
+ DECLARE_COMPONENT( ActsTrk::KalmanFitterTool )
+ DECLARE_COMPONENT( ActsTrk::GaussianSumFitterTool )
+ DECLARE_COMPONENT( ActsTrk::GlobalChiSquareFitterTool )

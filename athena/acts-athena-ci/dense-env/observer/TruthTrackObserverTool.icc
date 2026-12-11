@@ -1,0 +1,189 @@
+/*
+  Copyright (C) 2002-2026 CERN for the benefit of the ATLAS collaboration
+*/
+// Included at the end of TrackStatePrinterTool.cxx (no new source file: no CMake re-configure).
+#include "src/TruthTrackObserverTool.h"
+#include "ActsGeometryInterfaces/ISurfacePlacement.h"
+#include "ActsGeometryInterfaces/GeometryDefs.h"
+#include "ActsCalibrators/xAODUncalibMeasCalibrator.h"
+#include "xAODTruth/TruthParticle.h"
+#include <format>
+
+namespace ActsTrk {
+
+namespace {
+std::string gid(const Acts::Surface &s) {
+  const auto g = s.geometryId();
+  return std::format("{}:{}:{}", g.volume(), g.layer(), g.sensitive());
+}
+int detType(const Acts::Surface &s) {  // 0 pixel, 1 strip, 2 other
+  if (const auto *p = dynamic_cast<const ISurfacePlacement *>(s.surfacePlacement())) {
+    if (p->detectorType() == DetectorType::Pixel) return 0;
+    if (p->detectorType() == DetectorType::Sct) return 1;
+  }
+  return 2;
+}
+}  // namespace
+
+TruthTrackObserverTool::EventData &TruthTrackObserverTool::data() {
+  static thread_local EventData d;
+  return d;
+}
+
+long long TruthTrackObserverTool::index(const xAOD::UncalibratedMeasurement *m) const {
+  const auto &d = data();
+  auto it = d.gidx.find(m);
+  return it == d.gidx.end() ? -1 : static_cast<long long>(it->second);
+}
+
+StatusCode TruthTrackObserverTool::initialize() {
+  ATH_CHECK(m_assocKeys.initialize());
+  ATH_CHECK(m_trackingGeometrySvc.retrieve());
+  m_surfAcc = detail::xAODUncalibMeasSurfAcc{m_trackingGeometrySvc.get()};
+  m_out.open(m_fileName.value());
+  if (!m_out) {
+    ATH_MSG_ERROR("cannot open " << m_fileName.value());
+    return StatusCode::FAILURE;
+  }
+  return StatusCode::SUCCESS;
+}
+
+StatusCode TruthTrackObserverTool::finalize() {
+  m_out.close();
+  return StatusCode::SUCCESS;
+}
+
+void TruthTrackObserverTool::measurements(const EventContext &ctx,
+                                          const std::vector<const xAOD::UncalibratedMeasurementContainer *> &containers,
+                                          const std::vector<size_t> &offsets) const {
+  auto &d = data();
+  d.gidx.clear();
+  d.bySurface.clear();
+  d.buf.clear();
+  d.event = ctx.eventID().event_number();
+  std::vector<const MeasurementToTruthParticleAssociation *> maps;
+  for (const auto &k : m_assocKeys) {
+    SG::ReadHandle<MeasurementToTruthParticleAssociation> h(k, ctx);
+    if (h.isValid()) maps.push_back(h.cptr());
+  }
+  for (std::size_t ci = 0; ci < containers.size(); ++ci) {
+    const auto *c = containers[ci];
+    if (!c) continue;
+    const MeasurementToTruthParticleAssociation *assoc = nullptr;
+    for (const auto *m : maps)
+      if (m->sourceContainer() == c) assoc = m;
+    for (const auto *m : *c) {
+      const std::size_t g = offsets[ci] + m->index();
+      d.gidx[m] = g;
+      const Acts::Surface *s = m_surfAcc.get(m);
+      if (!s) continue;
+      d.bySurface[s->geometryId().value()].push_back(m);
+      if (!assoc || m->index() >= assoc->size()) continue;
+      const auto &tps = assoc->at(m->index());
+      bool keep = false;
+      for (const auto *tp : tps)
+        if (tp && tp->pt() > m_minPt) keep = true;
+      if (!keep) continue;
+      d.buf += std::format("M {} {} {}", g, detType(*s), gid(*s));
+      for (const auto *tp : tps)
+        if (tp) d.buf += std::format(" {}", tp->uid());
+      d.buf += '\n';
+    }
+  }
+}
+
+void TruthTrackObserverTool::newSeedCollection(const Acts::GeometryContext &, const ActsTrk::SeedContainer &,
+                                               std::string_view seedType) const {
+  data().seedType = seedType;
+}
+
+void TruthTrackObserverTool::newSeed(const Acts::GeometryContext &, const ActsTrk::Seed &seed,
+                                     const Acts::BoundTrackParameters &par, unsigned int iseed, bool isKF) const {
+  if (isKF) return;
+  auto &d = data();
+  d.buf += std::format("S {} {} {:.4g} {:.4g}", d.seedType, iseed, par.transverseMomentum(),
+                       -std::log(std::tan(0.5 * par.theta())));
+  for (const auto *sp : seed.sp())
+    for (const auto *m : sp->measurements()) d.buf += std::format(" {}", index(m));
+  d.buf += '\n';
+}
+
+bool TruthTrackObserverTool::newTrackState(const Acts::GeometryContext &, const TrackContainer_t &,
+                                           const TrackContainer_t::TrackProxy &track,
+                                           const TrackContainer_t::TrackStateProxy &state, unsigned int status,
+                                           EParameterSuggestion) const {
+  if (!state.hasReferenceSurface()) return false;
+  auto &d = data();
+  const Acts::Surface &s = state.referenceSurface();
+  const int dt = detType(s);
+  if (dt == 2) return false;
+  const auto f = state.typeFlags();
+  const char type = f.isOutlier() ? 'o' : f.isMeasurement() ? 'm' : f.isHole() ? 'h' : 'x';
+  long long chosen = -1;
+  if (state.hasUncalibratedSourceLink())
+    chosen = index(detail::xAODUncalibMeasCalibrator::unpack(state.getUncalibratedSourceLink()));
+  d.buf += std::format("X {} {} {} {} {} {} {:.3g} {} {} {} {}", track.index(), status, dt, gid(s), type, chosen,
+                       (f.isMeasurement() || f.isOutlier()) ? static_cast<double>(state.chi2()) : -1.,
+                       track.nMeasurements(), track.nHoles(), track.nOutliers(), state.index());
+  if (dt == 0 && state.hasPredicted()) {
+    const auto pred = state.predicted();
+    const auto pcov = state.predictedCovariance();
+    d.buf += std::format(" | {:.4g} {:.4g}", std::sqrt(pcov(0, 0)), std::sqrt(pcov(1, 1)));
+    auto it = d.bySurface.find(s.geometryId().value());
+    if (it != d.bySurface.end()) {
+      for (const auto *m : it->second) {
+        const Eigen::Vector2d pos = m->localPosition<2>().template cast<double>();
+        const Eigen::Matrix2d cov = m->localCovariance<2>().template cast<double>();
+        const Eigen::Vector2d r = pos - pred.head<2>();
+        const Eigen::Matrix2d S = cov + pcov.topLeftCorner<2, 2>();
+        const double chi2 = r.dot(S.inverse() * r);
+        d.buf += std::format(" {}:{:.3g}:{:.3g}:{:.3g}", index(m), chi2, r(0), r(1));
+      }
+    }
+  }
+  if (dt == 1 && state.hasPredicted()) {  // strips: 1D, loc0
+    const auto pred = state.predicted();
+    const auto pcov = state.predictedCovariance();
+    d.buf += std::format(" | {:.4g} {:.4g}", std::sqrt(pcov(0, 0)), std::sqrt(pcov(1, 1)));
+    auto it = d.bySurface.find(s.geometryId().value());
+    if (it != d.bySurface.end()) {
+      for (const auto *m : it->second) {
+        const double r = m->localPosition<1>()(0) - pred(0);
+        const double S = m->localCovariance<1>()(0, 0) + pcov(0, 0);
+        d.buf += std::format(" {}:{:.3g}:{:.3g}:0", index(m), r * r / S, r);
+      }
+    }
+  }
+  d.buf += '\n';
+  return true;
+}
+
+void TruthTrackObserverTool::newTrack(const Acts::GeometryContext &, const TrackContainer_t &,
+                                      const TrackContainer_t::TrackProxy &track, unsigned int status) const {
+  auto &d = data();
+  d.buf += std::format("K {} {} {} {} {} {} |", track.index(), status, track.nMeasurements(), track.nHoles(),
+                       track.nOutliers(), track.nSharedHits());
+  for (const auto ts : track.trackStatesReversed()) {
+    if (!ts.hasReferenceSurface()) continue;
+    const int dt = detType(ts.referenceSurface());
+    if (dt == 2) continue;
+    const auto f = ts.typeFlags();
+    if (f.isHole()) {
+      d.buf += std::format(" h{}", gid(ts.referenceSurface()));
+    } else if (ts.hasUncalibratedSourceLink()) {
+      d.buf += std::format(" {}{}", f.isOutlier() ? 'o' : 'm',
+                           index(detail::xAODUncalibMeasCalibrator::unpack(ts.getUncalibratedSourceLink())));
+    }
+  }
+  d.buf += '\n';
+}
+
+void TruthTrackObserverTool::finalizeEvent(const EventContext &) const {
+  auto &d = data();
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_out << "E " << d.event << '\n' << d.buf;
+  m_out.flush();
+  d.buf.clear();
+}
+
+}  // namespace ActsTrk
