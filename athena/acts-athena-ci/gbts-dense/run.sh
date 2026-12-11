@@ -11,7 +11,14 @@ TCS="flags.Tracking.ITkActsPass.storeTrackSeeds=True;from ActsConfig.ActsConfigF
 OBSP="from AthenaConfiguration.ComponentFactory import CompFactory;cfg.getEventAlgo('ActsTrackFindingAlg').TrackObserverTool=CompFactory.ActsTrk.TruthTrackObserverTool(FileName='ckftruth.txt')"
 px() { echo "cfg.getEventAlgo('ActsPixelSeedingAlg').SeedTool.$1"; }
 st() { echo "cfg.getEventAlgo('ActsStripSeedingAlg').SeedTool.$1"; }
-variant() { PRE="$TCS"; case $1 in
+ckf() { echo "cfg.getEventAlgo('ActsTrackFindingAlg').$1"; }
+# CKF modifiers as suffixes on any variant: _nofos stay-on-seed off, _b2 branching, _sh shared hits <= 10
+variant() { local v=$1 X="" Y=""
+  case $v in *_sh) v=${v%_sh}; Y="$(ckf MaximumSharedHits=10)";; esac
+  case $v in *_b2) v=${v%_b2}; Y="$(ckf numMeasurementsCutOff=[2]);$Y";; esac
+  case $v in *_nofos) v=${v%_nofos}; X=";flags.Acts.forceTrackOnSeed=False";; esac
+  base_variant $v || return 1; PRE="$PRE$X"; [ -n "$Y" ] && POST="$POST;${Y%;}"; return 0; }
+base_variant() { PRE="$TCS"; case $1 in
   base) POST="pass";;
   noclone) POST="$(px hitShareThreshold=1.0)";;                      # pixel clone removal off
   noclone_ps) POST="$(px hitShareThreshold=1.0);$(st hitShareThreshold=1.0)";;  # pixel and strip
