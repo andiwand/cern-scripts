@@ -12,12 +12,32 @@ OBSP="from AthenaConfiguration.ComponentFactory import CompFactory;cfg.getEventA
 px() { echo "cfg.getEventAlgo('ActsPixelSeedingAlg').SeedTool.$1"; }
 st() { echo "cfg.getEventAlgo('ActsStripSeedingAlg').SeedTool.$1"; }
 ckf() { echo "cfg.getEventAlgo('ActsTrackFindingAlg').$1"; }
-# CKF modifiers as suffixes on any variant: _nofos stay-on-seed off, _b2 branching, _sh shared hits <= 10
-variant() { local v=$1 X="" Y=""
-  case $v in *_sh) v=${v%_sh}; Y="$(ckf MaximumSharedHits=10)";; esac
-  case $v in *_b2) v=${v%_b2}; Y="$(ckf numMeasurementsCutOff=[2]);$Y";; esac
-  case $v in *_nofos) v=${v%_nofos}; X=";flags.Acts.forceTrackOnSeed=False";; esac
-  base_variant $v || return 1; PRE="$PRE$X"; [ -n "$Y" ] && POST="$POST;${Y%;}"; return 0; }
+# CKF modifiers as suffixes on any variant, any order: _nofos stay-on-seed off, _b2 branching, _sh shared hits <= 10;
+# MR 92676 (the build has Acts.stripEntryNumMeasurementsCutOff default 0 = off): _mr as proposed (2 measurements on
+# strip barrel layers 0-1, pixel seeds, stop after the first track), _mrsb all strip barrel layers, _mrst all strip
+# layers, _mrall all pixel and strip layers, _mr3 3 measurements, _allseeds also strip seeds, _nostop keep all branches;
+# _ambi ambiguity resolution after the CKF (OUTSIDE_TF, greedy solver) instead of the shared-hit cut during it, _sambi
+# the same with the score-based solver;
+# _bb follow all branches of a seed and store only the best (local prototype bestBranchPerSeed, bestbranch.py; early stop off)
+variant() { local v=$1 X="" Y="" R="" N=2 t
+  while :; do case $v in
+    *_sh) v=${v%_sh}; Y="$Y;$(ckf MaximumSharedHits=10)";;
+    *_b2) v=${v%_b2}; Y="$Y;$(ckf numMeasurementsCutOff=[2])";;
+    *_nofos) v=${v%_nofos}; X="$X;flags.Acts.forceTrackOnSeed=False";;
+    *_mr) v=${v%_mr}; R=${R:-mr};;
+    *_mrsb) v=${v%_mrsb}; R="'strip:barrel:*'";;
+    *_mrst) v=${v%_mrst}; R="'strip:*:*'";;
+    *_mrall) v=${v%_mrall}; R="'pixel:*:*','strip:*:*'";;
+    *_mr3) v=${v%_mr3}; N=3; R=${R:-mr};;
+    *_allseeds) v=${v%_allseeds}; Y="$Y;$(ckf measurementSelectorRegionSeedLabels=[])";;
+    *_nostop) v=${v%_nostop}; Y="$Y;$(ckf stopAfterFirstTrack=False)";;
+    *_sambi) v=${v%_sambi}; X="$X;flags.Acts.doAmbiguityResolution=True;from ActsConfig.ActsConfigFlags import AmbiguitySolverStrategy;flags.Acts.AmbiguitySolverStrategy=AmbiguitySolverStrategy.ScoreBased";;
+    *_ambi) v=${v%_ambi}; X="$X;flags.Acts.doAmbiguityResolution=True";;
+    *_bb) v=${v%_bb}; Y="$Y;$(ckf stopAfterFirstTrack=False);$(ckf bestBranchPerSeed=True)";;
+    *) break;; esac; done
+  if [ -n "$R" ]; then X="$X;flags.Acts.stripEntryNumMeasurementsCutOff=$N"
+    [ "$R" != mr ] && Y="$Y;$(ckf "measurementSelectorRegions={$(for t in ${R//,/ }; do printf "%s:$N," "$t"; done)}")"; fi
+  base_variant $v || return 1; PRE="$PRE$X"; [ -n "$Y" ] && POST="$POST$Y"; return 0; }
 base_variant() { PRE="$TCS"; case $1 in
   base) POST="pass";;
   noclone) POST="$(px hitShareThreshold=1.0)";;                      # pixel clone removal off

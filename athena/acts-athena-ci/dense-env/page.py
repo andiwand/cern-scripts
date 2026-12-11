@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Note page: markdown (headings to ###, paragraphs, one-level bullets, tables, images, bold, code, links) -> standalone
+"""Note page: markdown (headings to ###, paragraphs, one-level bullets, tables, images, bold, code, links, folded
+blocks between a line "<details><summary>text</summary>" and a line "</details>") -> standalone
 HTML with the figures inlined from inline.json (figures.py), light / dark via CSS variables.
 
 usage: page.py note.md inline.json out.html [search description]
@@ -25,6 +26,7 @@ table{border-collapse:collapse;width:100%;font-size:14.5px}th,td{border-bottom:1
 th{background:var(--head)}th,td{overflow-wrap:normal;word-break:normal}th{white-space:nowrap}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .scroll{overflow-x:auto;margin:12px 0 18px}
 code{font-size:.9em;background:var(--code);padding:1px 4px;border-radius:3px}a{color:var(--link)}
+details{margin:8px 0 18px}summary{cursor:pointer;color:var(--muted);font-size:14.5px}details[open] summary{margin-bottom:6px}
 figure{margin:20px 0}figure svg{width:100%;height:auto;display:block}figcaption{font-size:14px;color:var(--muted);margin-top:4px}
 @media(max-width:600px){main{padding:0 16px;margin:20px auto}h1{font-size:25px}table{font-size:13px}}"""
 
@@ -71,6 +73,11 @@ def main():
         elif ln.startswith("## "):
             h = ln[3:]
             o.append(f'<h2 id="{re.sub(r"[^a-z0-9]+", "-", h.lower()).strip("-")}">{inline(h)}</h2>')
+        elif ln.startswith("<details>"):
+            m = re.match(r"<details><summary>(.*)</summary>", ln)
+            o.append(f"<details><summary>{inline(m.group(1))}</summary>")
+        elif ln.startswith("</details>"):
+            o.append("</details>")
         elif ln.startswith("!["):
             m = re.match(r"!\[([^\]]*)\]\(([^)]+)\)", ln)
             name = os.path.splitext(os.path.basename(m.group(2)))[0]

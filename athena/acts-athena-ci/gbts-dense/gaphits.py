@@ -70,6 +70,8 @@ def pct(a, b):
     return f"{100 * a / b:5.1f}" if b else "    -"
 
 
+cf = [k for ev in targets for k in targets[ev].values() if P["trkprob"][k] > 0.5]
+print(f"core: found {len(cf)}, with > 1 track (duplicates) {pct(sum(P['ntrk'][k] > 1 for k in cf), len(cf))}%")
 tot = mclu["merged"] + mclu["alone"]
 print(f"own pixel clusters of all core particles: {tot}, merged with another particle {pct(mclu['merged'], tot)}%")
 G = len(rows)
