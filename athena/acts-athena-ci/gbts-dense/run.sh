@@ -18,6 +18,7 @@ ckf() { echo "cfg.getEventAlgo('ActsTrackFindingAlg').$1"; }
 # layers, _mrall all pixel and strip layers, _mr3 3 measurements, _allseeds also strip seeds, _nostop keep all branches;
 # _ambi ambiguity resolution after the CKF (OUTSIDE_TF, greedy solver) instead of the shared-hit cut during it, _sambi
 # the same with the score-based solver;
+# _grid triplet seeder (GridTriplet) for pixels and strips instead of GBTS (use on base);
 # _bb follow all branches of a seed and store only the best (local prototype bestBranchPerSeed, bestbranch.py; early stop off)
 variant() { local v=$1 X="" Y="" R="" N=2 t
   while :; do case $v in
@@ -31,6 +32,7 @@ variant() { local v=$1 X="" Y="" R="" N=2 t
     *_mr3) v=${v%_mr3}; N=3; R=${R:-mr};;
     *_allseeds) v=${v%_allseeds}; Y="$Y;$(ckf measurementSelectorRegionSeedLabels=[])";;
     *_nostop) v=${v%_nostop}; Y="$Y;$(ckf stopAfterFirstTrack=False)";;
+    *_grid) v=${v%_grid}; X="$X;from ActsConfig.ActsConfigFlags import SeedingStrategy;flags.Tracking.ITkActsPass.PixelSeedingStrategy=SeedingStrategy.GridTriplet;flags.Tracking.ITkActsPass.StripSeedingStrategy=SeedingStrategy.GridTriplet";;
     *_sambi) v=${v%_sambi}; X="$X;flags.Acts.doAmbiguityResolution=True;from ActsConfig.ActsConfigFlags import AmbiguitySolverStrategy;flags.Acts.AmbiguitySolverStrategy=AmbiguitySolverStrategy.ScoreBased";;
     *_ambi) v=${v%_ambi}; X="$X;flags.Acts.doAmbiguityResolution=True";;
     *_bb) v=${v%_bb}; Y="$Y;$(ckf stopAfterFirstTrack=False);$(ckf bestBranchPerSeed=True)";;

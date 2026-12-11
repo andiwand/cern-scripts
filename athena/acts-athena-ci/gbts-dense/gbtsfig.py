@@ -10,6 +10,9 @@ SVG (fixed colours) and added to inline.json (CSS variables, light / dark) for d
   ckf      core efficiency, core duplicates, fakes of the CKF changes (zp-ckf-summary.txt, gaphits-<variant>.txt)
   hits     gap particles: clusters picked by ACTS vs legacy pixel hits, by seed class (gaphits-lutnomin_c60.txt)
   cpu      serial CPU change at mu = 200 per algorithm (cpu.txt)
+  cpuambi  the same for the ambiguity resolution after the CKF with branching (cpu-ambi.txt)
+  seeder   triplet seeder vs GBTS fix with the same CKF settings: efficiency, fakes, track finding (zp-seeder-summary.txt)
+  gapseeder gap to legacy by cause, triplet seeder vs GBTS fix (gap-<variant>.json)
   shared   gap particles lost at the shared-hit cut: shared measurements by kind (sharedcut-lutnomin_c60.txt)
 
 usage: gbtsfig.py <companion dir>
@@ -32,7 +35,11 @@ NAME = {"base": "default", "lutnomin": "slope fix", "noml": "table off", "lutnom
         "lutnomin_c60_mrall_mr3_bb": "+ best branch, all layers, 3 per surface",
         "lutnomin_c60_mrall_allseeds_bb": "+ best branch, all layers and seeds", "lutnomin_c60_b2_bb": "+ best branch, branching everywhere",
         "lutnomin_c60_ambi": "+ ambiguity resolution after the CKF", "lutnomin_c60_b2_ambi": "+ branching everywhere, ambi after",
-        "lutnomin_c60_mrall_ambi": "+ 2 per surface all layers, ambi after"}
+        "lutnomin_c60_mrall_ambi": "+ 2 per surface all layers, ambi after",
+        "base_grid": "triplet seeder", "base_grid_ambi": "triplet seeder + ambi after",
+        "base_grid_b2_ambi": "triplet seeder + branching, ambi after", "base_grid_sh": "triplet seeder + shared hits ≤ 10"}
+SEEDER = {"lutnomin_c60": "GBTS fix", "lutnomin_c60_ambi": "GBTS fix + ambi after",
+          "lutnomin_c60_b2_ambi": "GBTS fix + branching, ambi after", "lutnomin_c60_sh": "GBTS fix + shared hits ≤ 10"}
 
 
 def col(inline):
@@ -112,7 +119,8 @@ def summary(p):
     for ln in open(p):
         f = ln.split()
         if f and f[0] != "variant" and len(f) >= 8:
-            out[f[0]] = {"pure": float(f[1]), "core": float(f[3]), "all": float(f[4]), "fakes": float(f[5]), "ppp": float(f[6])}
+            out[f[0]] = {"pure": float(f[1]), "core": float(f[3]), "all": float(f[4]), "fakes": float(f[5]), "ppp": float(f[6]),
+                         "sss": float(f[7]), "tf": float(f[12]) if len(f) > 12 else None}
     return out
 
 
@@ -219,7 +227,8 @@ CAUSE = [("strip seed with a foreign space point", "s2", "strip seed with a fore
          ("no matched seed", "s5", "no matched seed"), ("pure seed", "s4", "pure seed, lost in the CKF")]
 
 
-def fig_gap(vs, title, inline, ML=290):
+def fig_gap(vs, title, inline, ML=290, names=None):
+    names = names or NAME
     c = col(inline)
     G = [json.load(open(f"{D}/gap-{v}.json")) for v in vs]
     MT, ROW, BAR, MR = 74, 38, 20, 30
@@ -237,14 +246,14 @@ def fig_gap(vs, title, inline, ML=290):
     o.append(f'<line x1="{px(0):.1f}" x2="{px(0):.1f}" y1="{MT - 6}" y2="{yb}" stroke="{c("muted")}"/>')
     for i, (v, g) in enumerate(zip(vs, G)):
         y = MT + ROW * i + (ROW - BAR) / 2
-        o.append(f'<text x="{ML - 12}" y="{y + BAR / 2 + 4:.1f}" text-anchor="end" fill="{c("ink")}">{esc(NAME.get(v, v))}</text>')
+        o.append(f'<text x="{ML - 12}" y="{y + BAR / 2 + 4:.1f}" text-anchor="end" fill="{c("ink")}">{esc(names.get(v, v))}</text>')
         a = g["acts_only"]
-        o.append(f'<g><title>{esc(NAME.get(v, v))}: found by ACTS only {a:.1f}</title><rect x="{px(-a):.1f}" y="{y:.1f}" width="{px(0) - px(-a) - 1:.1f}" height="{BAR}" rx="3" fill="{c("grid")}"/></g>')
+        o.append(f'<g><title>{esc(names.get(v, v))}: found by ACTS only {a:.1f}</title><rect x="{px(-a):.1f}" y="{y:.1f}" width="{px(0) - px(-a) - 1:.1f}" height="{BAR}" rx="3" fill="{c("grid")}"/></g>')
         cum = 0
         for key, slot, name in CAUSE:
             t = g["groups"].get(key, {"total": 0})["total"]
             if t > 0:
-                o.append(f'<g><title>{esc(NAME.get(v, v))}, {esc(name)}: {t:.1f} points</title><rect x="{px(cum) + 1:.1f}" y="{y:.1f}" width="{max(px(cum + t) - px(cum) - 2, 1):.1f}" height="{BAR}" rx="3" fill="{c(slot)}"/></g>')
+                o.append(f'<g><title>{esc(names.get(v, v))}, {esc(name)}: {t:.1f} points</title><rect x="{px(cum) + 1:.1f}" y="{y:.1f}" width="{max(px(cum + t) - px(cum) - 2, 1):.1f}" height="{BAR}" rx="3" fill="{c(slot)}"/></g>')
             cum += t
         net = g["legacy"] - g["acts"]
         o.append(f'<g><title>net gap {net:.1f} points (ACTS {g["acts"]:.1f}%)</title><circle cx="{px(net):.1f}" cy="{y + BAR / 2:.1f}" r="5" fill="{c("ink")}" stroke="{c("surface")}" stroke-width="2"/></g>')
@@ -253,22 +262,25 @@ def fig_gap(vs, title, inline, ML=290):
     return "\n".join(o)
 
 
-def fig_ckf(vs, inline):
+def fig_ckf(vs, inline, S=None, panels=None, title="CKF changes on top of the GBTS fix: efficiency, duplicates, fakes",
+            note="dashed: legacy (84.1% / 0.7% / 0.28%)", names=None, ML=270):
     c = col(inline)
-    S = summary(f"{D}/zp-ckf-summary.txt")
-    dup = {v: gaphits(v)[1] for v in vs}
-    panels = [("core track efficiency [%]", lambda v: S[v]["core"], 60, 90, [60, 70, 80, 90], "s1", 84.1),
-              ("duplicates in the core [%]", lambda v: dup[v], 0, 60, [0, 20, 40, 60], "s2", 0.7),
-              ("fakes, all tracks [%]", lambda v: S[v]["fakes"], 0, 3.5, [0, 1, 2, 3], "s7", 0.28)]
-    ML, MT, ROW, BAR, GAP = 270, 52, 30, 16, 22
+    S = S or summary(f"{D}/zp-ckf-summary.txt")
+    names = names or NAME
+    if panels is None:
+        dup = {v: gaphits(v)[1] for v in vs}
+        panels = [("core track efficiency [%]", lambda v: S[v]["core"], 60, 90, [60, 70, 80, 90], "s1", 84.1),
+                  ("duplicates in the core [%]", lambda v: dup[v], 0, 60, [0, 20, 40, 60], "s2", 0.7),
+                  ("fakes, all tracks [%]", lambda v: S[v]["fakes"], 0, 3.5, [0, 1, 2, 3], "s7", 0.28)]
+    MT, ROW, BAR, GAP = 52, 30, 16, 22
     yb = MT + ROW * len(vs)
     H = yb + 44
     pw = (W - ML - 10 - GAP * 2) / 3
-    o = head(H, "CKF changes on top of the GBTS fix: efficiency, duplicates, fakes", c)
-    o.append(f'<text x="{ML}" y="16" fill="{c("muted")}" font-size="12">dashed: legacy (84.1% / 0.7% / 0.28%)</text>')
+    o = head(H, title, c)
+    o.append(f'<text x="{ML}" y="16" fill="{c("muted")}" font-size="12">{esc(note)}</text>')
     for i, v in enumerate(vs):
         y = MT + ROW * i + (ROW - BAR) / 2
-        o.append(f'<text x="{ML - 12}" y="{y + BAR / 2 + 4:.1f}" text-anchor="end" fill="{c("ink")}">{esc(NAME.get(v, v))}</text>')
+        o.append(f'<text x="{ML - 12}" y="{y + BAR / 2 + 4:.1f}" text-anchor="end" fill="{c("ink")}">{esc(names.get(v, v))}</text>')
     for k, (lab, f, x0, x1, ticks, slot, ref) in enumerate(panels):
         L = ML + k * (pw + GAP)
         px = lambda x, L=L, x0=x0, x1=x1: L + (x - x0) / (x1 - x0) * pw  # noqa: E731
@@ -281,11 +293,12 @@ def fig_ckf(vs, inline):
                 continue
             y = MT + ROW * i + (ROW - BAR) / 2
             w = max(px(min(val, x1)) - px(x0), 1)
-            o.append(f'<g><title>{esc(NAME.get(v, v))}, {esc(lab)}: {val:.2f}</title><rect x="{px(x0):.1f}" y="{y:.1f}" width="{w:.1f}" height="{BAR}" rx="3" fill="{c(slot)}"/></g>')
-            txt = f"{val:.1f}" if k == 0 or (k == 1 and val >= 1) else f"{val:.2f}"
+            o.append(f'<g><title>{esc(names.get(v, v))}, {esc(lab)}: {val:.2f}</title><rect x="{px(x0):.1f}" y="{y:.1f}" width="{w:.1f}" height="{BAR}" rx="3" fill="{c(slot)}"/></g>')
+            txt = f"{val:.0f}" if val >= 100 else f"{val:.1f}" if k == 0 or (k == 1 and val >= 1) or val >= 10 else f"{val:.2f}"
             inside = w > pw * 0.75
             o.append(f'<text x="{px(x0) + w + (-5 if inside else 5):.1f}" y="{y + BAR / 2 + 4:.1f}" text-anchor="{"end" if inside else "start"}" fill="{c("surface") if inside else c("ink")}" font-size="12">{txt}</text>')
-        o.append(f'<line x1="{px(ref):.1f}" x2="{px(ref):.1f}" y1="{MT - 4}" y2="{yb}" stroke="{c("ink")}" stroke-width="1.5" stroke-dasharray="4 3"/>')
+        if ref is not None:
+            o.append(f'<line x1="{px(ref):.1f}" x2="{px(ref):.1f}" y1="{MT - 4}" y2="{yb}" stroke="{c("ink")}" stroke-width="1.5" stroke-dasharray="4 3"/>')
     o.append("</svg>")
     return "\n".join(o)
 
@@ -303,8 +316,9 @@ def fig_hits(inline):
                    fmt=lambda v: f"{v:.2f}" if v != int(v) else f"{v:.0f}")
 
 
-def fig_cpu(inline):
-    t = open(f"{D}/cpu.txt").read().split("\n")
+def fig_cpu(inline, fn="cpu.txt", x0=-2, x1=11, ticks=range(-2, 11, 2), ref="0 = default", ref0="the default",
+            title="CPU at μ = 200: change per algorithm, serial jobs"):
+    t = open(f"{D}/{fn}").read().split("\n")
     vs = t[1].split()[1:]
     names = {"ActsPixelSeedingAlg": "pixel seeding", "ActsStripSeedingAlg": "strip seeding", "ActsTrackFindingAlg": "track finding",
              "ActsLargeRadiusTrackFindingAlg": "large-radius track finding", "TOTAL": "total (tracking-only job)"}
@@ -317,10 +331,9 @@ def fig_cpu(inline):
         nums = re.findall(r"([+-][0-9.]+)% ±([0-9.]+)", ln)[1:]
         vals.append([float(a) for a, _ in nums])
         errs.append([float(b) for _, b in nums])
-    series = [("s1", NAME[vs[1]]), ("s3", NAME[vs[2]]), ("s2", NAME[vs[3]])]
-    return dotplot(rows, series, vals, -2, 11, list(range(-2, 11, 2)), "CPU change against the default [%], mean ± error of the mean, 5 cycles",
-                   "CPU at μ = 200: change per algorithm, serial jobs", inline, ML=210, err=errs,
-                   fmt=lambda v: f"{v:+.1f}" if v else "0", ref=(0, "0 = default"))
+    series = [("s1", NAME[vs[1]].lstrip("+ ")), ("s3", NAME[vs[2]].lstrip("+ ")), ("s2", NAME[vs[3]].lstrip("+ "))]
+    return dotplot(rows, series, vals, x0, x1, list(ticks), f"CPU change against {ref0} [%], mean ± error of the mean, 5 cycles",
+                   title, inline, ML=210, err=errs, fmt=lambda v: f"{v:+.1f}" if v else "0", ref=(0, ref))
 
 
 FIGS = {"lut": fig_lut, "reach": fig_reach, "scan": fig_scan,
@@ -369,8 +382,28 @@ CKF_ROWS = ["lutnomin_c60", "lutnomin_c60_nofos", "lutnomin_c60_sh", "lutnomin_c
             "lutnomin_c60_b2_ambi"]
 
 
+SEED_ROWS = ["lutnomin_c60", "base_grid", "lutnomin_c60_ambi", "base_grid_ambi", "lutnomin_c60_b2_ambi", "base_grid_b2_ambi",
+             "lutnomin_c60_sh", "base_grid_sh"]
+
+
+def fig_seeder(inline):
+    S = summary(f"{D}/zp-seeder-summary.txt")
+    panels = [("core track efficiency [%]", lambda v: S[v]["core"], 60, 90, [60, 70, 80, 90], "s1", 84.1),
+              ("fakes, all tracks [%]", lambda v: S[v]["fakes"], 0, 13, [0, 4, 8, 12], "s7", 0.28),
+              ("track finding [ms / event, MT]", lambda v: S[v]["tf"], 0, 650, [0, 200, 400, 600], "s4", None)]
+    return fig_ckf(SEED_ROWS, inline, S=S, panels=panels, names={**NAME, **SEEDER}, ML=250,
+                   title="Triplet seeder vs GBTS fix with the same CKF settings",
+                   note="dashed: legacy (84.1% / 0.28%); time: no pile-up, MT, indicative")
+
+
 def main():
     extra = {}
+    if os.path.exists(f"{D}/cpu-ambi.txt"):
+        extra["cpuambi"] = lambda i: fig_cpu(i, "cpu-ambi.txt", -10, 135, range(0, 140, 20), "0 = the fix", "the GBTS fix",
+                                             "CPU at μ = 200: ambiguity resolution after the CKF, with branching")
+    if os.path.exists(f"{D}/zp-seeder-summary.txt"):
+        extra["seeder"] = fig_seeder
+        extra["gapseeder"] = lambda i: fig_gap(SEED_ROWS, "Gap to legacy by cause, triplet seeder vs GBTS fix", i, names={**NAME, **SEEDER})
     ck = [v for v in CKF_ROWS if os.path.exists(f"{D}/gap-{v}.json")]
     if os.path.exists(f"{D}/zp-ckf-summary.txt"):
         extra["gapckf"] = lambda i: fig_gap(ck, "Gap to legacy by cause, CKF changes on top of the GBTS fix", i)
